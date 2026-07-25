@@ -76,22 +76,3 @@ Every response includes an `X-Trace-Id` header — grep the app logs for that va
 2. Set `AUTH0_ISSUER_URI` to your tenant's issuer, e.g. `https://YOUR_TENANT.us.auth0.com/`, and unset `SPRING_PROFILES_ACTIVE=local`.
 3. The `tenant_id` claim needs to land in the JWT somehow — Auth0 doesn't know about your tenant model natively. The real-world way to do this is an [Auth0 Action](https://auth0.com/docs/customize/actions) on the login flow that looks up the authenticated user's tenant and adds `tenant_id` as a custom claim before the token is issued. That lookup (and the tenant-provisioning API call to configure it per-tenant) is deliberately out of scope for this scaffold — it's an integration project of its own, and the point here is the API platform's isolation/auth/rate-limit/tracing patterns, not building an Auth0 Action.
 
-## Design decisions worth knowing (interview-relevant)
-
-- **Tenant isolation is enforced at the query layer, not via a JPA relationship.** `Ticket.tenantId` is a plain column, and every `TicketRepository` method takes `tenantId` explicitly (see `findByIdAndTenantId`). A `@ManyToOne` association would be easy for a future change to accidentally bypass with a raw `findAll()`; requiring `tenantId` as an explicit parameter on every query makes the isolation boundary something the compiler enforces, not something a reviewer has to remember to check for.
-- **Rate limiting is a fixed window, not a sliding window or token bucket — and that's a real tradeoff, not an oversight.** A tenant can burst up to ~2x their budget by concentrating requests across a window boundary. A sliding-window log or token bucket removes that at the cost of more state per key. Worth being able to name which one you picked and why in an interview, not just that "rate limiting is handled."
-- **Tenant onboarding bypasses the JWT flow on purpose.** A brand-new tenant doesn't have a token yet — nothing has issued one for them. Real platforms gate onboarding behind an internal admin service or the identity provider's management API; this scaffold uses a static admin API key as the stand-in.
-- **The rate limiter fails open, not closed.** If Redis is unreachable, requests are allowed rather than rejected — a broken rate limiter shouldn't take the whole API down. A production version would also alert on this.
-- **Trace ID is a servlet-level filter, not part of the Spring Security chain**, so a request that fails authentication still gets a trace ID in its logs and its error response — exactly the request you'll want to correlate when someone's token isn't working.
-
-## Testing
-
-```bash
-mvn test
-```
-
-Unit tests cover tenant onboarding (including the duplicate-slug and not-found paths), ticket tenant-isolation (proving a ticket ID from tenant A can't be read via tenant B's context), and the rate limiter's fixed-window behavior (including the fail-open path when Redis is unreachable). These are pure unit tests against mocked repositories/Redis — no embedded database or Testcontainers required to run them.
-
-## Deliberately out of scope for v1
-
-Multi-region, real email/SMS-style side effects, the Auth0 Action that provisions `tenant_id` claims, and admin UI. Add these later as v2 commits if you want more visible history — don't block getting this live on any of them.
