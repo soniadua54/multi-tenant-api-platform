@@ -1,0 +1,8 @@
+# Activated via SPRING_PROFILES_ACTIVE=local (docker-compose.yml does this
+# by default) so the whole stack runs without an Auth0 account. See
+# LocalJwtConfig for the HS256 JwtDecoder this profile wires in instead of
+# the issuer-uri/JWK flow used against real Auth0.
+spring:
+  data:
+    redis:
+      host: ${REDIS_HOST:localhost}

@@ -1,0 +1,51 @@
+spring:
+  application:
+    name: multi-tenant-api-platform
+
+  datasource:
+    url: jdbc:postgresql://${DB_HOST:localhost}:${DB_PORT:5432}/${DB_NAME:multitenant}
+    username: ${DB_USER:multitenant}
+    password: ${DB_PASSWORD:multitenant}
+
+  jpa:
+    hibernate:
+      # Flyway owns the schema — Hibernate should only validate that the
+      # entities match what Flyway created, never auto-generate DDL itself.
+      # "update"/"create" here would silently diverge from the versioned
+      # migrations in db/migration and make the schema history a lie.
+      ddl-auto: validate
+    open-in-view: false
+
+  data:
+    redis:
+      host: ${REDIS_HOST:localhost}
+      port: ${REDIS_PORT:6379}
+
+  flyway:
+    enabled: true
+    locations: classpath:db/migration
+
+  security:
+    oauth2:
+      resourceserver:
+        jwt:
+          # Real deployment path: point this at your Auth0 tenant, e.g.
+          # https://YOUR_TENANT.us.auth0.com/ — Spring Security discovers
+          # the JWK set from {issuer-uri}/.well-known/openid-configuration
+          # and validates every token's signature against it. Not used at
+          # all when SPRING_PROFILES_ACTIVE=local (see LocalJwtConfig,
+          # which supplies its own JwtDecoder for that profile instead).
+          issuer-uri: ${AUTH0_ISSUER_URI:}
+
+platform:
+  admin-api-key: ${ADMIN_API_KEY:change-me-in-every-real-environment}
+  # Only read in the "local" profile — see LocalJwtConfig. Needs to be at
+  # least 32 bytes for HS256; this default is for local docker-compose use
+  # only, never reuse it anywhere real tokens matter.
+  local-jwt-secret: ${LOCAL_JWT_SECRET:this-is-a-local-only-dev-secret-not-for-real-use-32b}
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health
